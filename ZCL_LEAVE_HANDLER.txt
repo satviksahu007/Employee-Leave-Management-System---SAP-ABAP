@@ -1,0 +1,153 @@
+*&---------------------------------------------------------------------*
+*& Class: ZCL_LEAVE_HANDLER
+*& Description: Handler class for Employee Leave Management
+*& Create in SE24 (Class Builder)
+*&---------------------------------------------------------------------*
+
+CLASS zcl_leave_handler DEFINITION
+  PUBLIC
+  FINAL
+  CREATE PUBLIC.
+
+  PUBLIC SECTION.
+
+    TYPES:
+      BEGIN OF ty_leave,
+        leave_id   TYPE zleave-leave_id,
+        emp_id     TYPE zleave-emp_id,
+        emp_name   TYPE zleave-emp_name,
+        department TYPE zleave-department,
+        leave_type TYPE zleave-leave_type,
+        from_date  TYPE zleave-from_date,
+        to_date    TYPE zleave-to_date,
+        total_days TYPE zleave-total_days,
+        status     TYPE zleave-status,
+        remarks    TYPE zleave-remarks,
+      END OF ty_leave.
+
+    TYPES: tt_leave TYPE STANDARD TABLE OF ty_leave WITH DEFAULT KEY.
+
+    "Add a new leave record
+    CLASS-METHODS add_leave
+      IMPORTING
+        is_leave      TYPE ty_leave
+      RETURNING
+        VALUE(rv_msg) TYPE string.
+
+    "Update leave status (Approve or Reject)
+    CLASS-METHODS update_status
+      IMPORTING
+        iv_leave_id   TYPE zleave-leave_id
+        iv_status     TYPE zleave-status
+        iv_remarks    TYPE zleave-remarks
+      RETURNING
+        VALUE(rv_msg) TYPE string.
+
+    "Fetch all leave records (with optional filters)
+    CLASS-METHODS get_all_leaves
+      IMPORTING
+        iv_department TYPE zleave-department OPTIONAL
+        iv_status     TYPE zleave-status     OPTIONAL
+        iv_emp_id     TYPE zleave-emp_id     OPTIONAL
+      RETURNING
+        VALUE(rt_leave) TYPE tt_leave.
+
+    "Generate next leave ID
+    CLASS-METHODS get_next_id
+      RETURNING
+        VALUE(rv_id) TYPE zleave-leave_id.
+
+ENDCLASS.
+
+
+CLASS zcl_leave_handler IMPLEMENTATION.
+
+*--------------------------------------------------------------------*
+* METHOD: get_next_id
+* Purpose: Generate auto-incremented Leave ID
+*--------------------------------------------------------------------*
+  METHOD get_next_id.
+    DATA lv_max_id TYPE zleave-leave_id.
+
+    SELECT MAX( leave_id )
+      INTO lv_max_id
+      FROM zleave.
+
+    IF lv_max_id IS INITIAL.
+      rv_id = '000001'.
+    ELSE.
+      rv_id = lv_max_id + 1.
+    ENDIF.
+  ENDMETHOD.
+
+
+*--------------------------------------------------------------------*
+* METHOD: add_leave
+* Purpose: Insert a new leave record into ZLEAVE table
+*--------------------------------------------------------------------*
+  METHOD add_leave.
+    DATA ls_leave TYPE zleave.
+
+    ls_leave-leave_id   = get_next_id( ).
+    ls_leave-emp_id     = is_leave-emp_id.
+    ls_leave-emp_name   = is_leave-emp_name.
+    ls_leave-department = is_leave-department.
+    ls_leave-leave_type = is_leave-leave_type.
+    ls_leave-from_date  = is_leave-from_date.
+    ls_leave-to_date    = is_leave-to_date.
+    ls_leave-status     = 'PENDING'.
+    ls_leave-remarks    = is_leave-remarks.
+
+    "Calculate total days automatically
+    DATA(lv_days) = ls_leave-to_date - ls_leave-from_date + 1.
+    ls_leave-total_days = lv_days.
+
+    INSERT zleave FROM ls_leave.
+
+    IF sy-subrc = 0.
+      COMMIT WORK.
+      rv_msg = |Leave record added successfully! Leave ID: { ls_leave-leave_id }|.
+    ELSE.
+      ROLLBACK WORK.
+      rv_msg = 'Error: Failed to insert leave record.'.
+    ENDIF.
+  ENDMETHOD.
+
+
+*--------------------------------------------------------------------*
+* METHOD: update_status
+* Purpose: Approve or Reject a leave request
+*--------------------------------------------------------------------*
+  METHOD update_status.
+    UPDATE zleave
+      SET status  = iv_status
+          remarks = iv_remarks
+      WHERE leave_id = iv_leave_id.
+
+    IF sy-subrc = 0.
+      COMMIT WORK.
+      rv_msg = |Leave ID { iv_leave_id } has been { iv_status }.|.
+    ELSE.
+      ROLLBACK WORK.
+      rv_msg = |Error: Leave ID { iv_leave_id } not found.|.
+    ENDIF.
+  ENDMETHOD.
+
+
+*--------------------------------------------------------------------*
+* METHOD: get_all_leaves
+* Purpose: Fetch leave records with optional filters
+*--------------------------------------------------------------------*
+  METHOD get_all_leaves.
+    SELECT leave_id emp_id emp_name department
+           leave_type from_date to_date
+           total_days status remarks
+      INTO TABLE rt_leave
+      FROM zleave
+      WHERE ( department = iv_department OR iv_department IS INITIAL )
+        AND ( status     = iv_status     OR iv_status     IS INITIAL )
+        AND ( emp_id     = iv_emp_id     OR iv_emp_id     IS INITIAL )
+      ORDER BY from_date DESCENDING.
+  ENDMETHOD.
+
+ENDCLASS.

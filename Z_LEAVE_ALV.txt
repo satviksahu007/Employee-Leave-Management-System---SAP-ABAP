@@ -1,0 +1,308 @@
+*&---------------------------------------------------------------------*
+*& Program  : Z_LEAVE_ALV
+*& Description: ALV Report for Employee Leave Management
+*&              - Filter by Department, Status, Employee ID
+*&              - Color coding: Pending=Yellow, Approved=Green, Rejected=Red
+*&              - Sort, Filter, Export features via ALV toolbar
+*& Create in SE38 (ABAP Editor)
+*&---------------------------------------------------------------------*
+
+REPORT z_leave_alv.
+
+*--------------------------------------------------------------------*
+* Type Declarations
+*--------------------------------------------------------------------*
+TYPES:
+  BEGIN OF ty_alv,
+    leave_id   TYPE zleave-leave_id,
+    emp_id     TYPE zleave-emp_id,
+    emp_name   TYPE zleave-emp_name,
+    department TYPE zleave-department,
+    leave_type TYPE zleave-leave_type,
+    from_date  TYPE zleave-from_date,
+    to_date    TYPE zleave-to_date,
+    total_days TYPE zleave-total_days,
+    status     TYPE zleave-status,
+    remarks    TYPE zleave-remarks,
+    row_color  TYPE lvc_s_scol,   "Color for each row
+  END OF ty_alv.
+
+*--------------------------------------------------------------------*
+* Data Declarations
+*--------------------------------------------------------------------*
+DATA:
+  gt_alv       TYPE STANDARD TABLE OF ty_alv,
+  gs_alv       TYPE ty_alv,
+  go_alv       TYPE REF TO cl_salv_table,
+  go_functions TYPE REF TO cl_salv_functions_list,
+  go_columns   TYPE REF TO cl_salv_columns_table,
+  go_column    TYPE REF TO cl_salv_column_table,
+  go_display   TYPE REF TO cl_salv_display_settings,
+  go_sorts     TYPE REF TO cl_salv_sorts,
+  go_events    TYPE REF TO cl_salv_events_table,
+  gx_error     TYPE REF TO cx_salv_error,
+  gx_not_found TYPE REF TO cx_salv_not_found.
+
+*--------------------------------------------------------------------*
+* SELECTION SCREEN - Filter Options
+*--------------------------------------------------------------------*
+SELECTION-SCREEN BEGIN OF BLOCK b1 WITH FRAME TITLE TEXT-t01.
+  PARAMETERS:
+    p_dept   TYPE zleave-department,
+    p_stat   TYPE zleave-status,
+    p_empid  TYPE zleave-emp_id.
+SELECTION-SCREEN END OF BLOCK b1.
+
+*--------------------------------------------------------------------*
+* Selection screen texts (maintain in Text Elements of SE38)
+* TEXT-t01 = 'Filter Options'
+*--------------------------------------------------------------------*
+
+*--------------------------------------------------------------------*
+* AT SELECTION-SCREEN - Validate Status input
+*--------------------------------------------------------------------*
+AT SELECTION-SCREEN.
+  IF p_stat IS NOT INITIAL AND
+     p_stat <> 'PENDING'  AND
+     p_stat <> 'APPROVED' AND
+     p_stat <> 'REJECTED'.
+    MESSAGE 'Status must be PENDING, APPROVED, or REJECTED' TYPE 'E'.
+  ENDIF.
+
+*--------------------------------------------------------------------*
+* START-OF-SELECTION
+*--------------------------------------------------------------------*
+START-OF-SELECTION.
+  PERFORM fetch_data.
+  PERFORM build_alv.
+
+*--------------------------------------------------------------------*
+* FORM: fetch_data
+* Purpose: Get data from ZLEAVE with filters
+*--------------------------------------------------------------------*
+FORM fetch_data.
+
+  DATA lt_leave TYPE zcl_leave_handler=>tt_leave.
+
+  "Fetch using handler class
+  lt_leave = zcl_leave_handler=>get_all_leaves(
+               iv_department = p_dept
+               iv_status     = p_stat
+               iv_emp_id     = p_empid ).
+
+  IF lt_leave IS INITIAL.
+    MESSAGE 'No records found for the given filter criteria.' TYPE 'S' DISPLAY LIKE 'W'.
+    RETURN.
+  ENDIF.
+
+  "Move data to ALV table and apply row colors
+  LOOP AT lt_leave INTO DATA(ls_leave).
+    CLEAR gs_alv.
+    MOVE-CORRESPONDING ls_leave TO gs_alv.
+
+    "Color coding based on status
+    CASE ls_leave-status.
+      WHEN 'APPROVED'.
+        gs_alv-row_color-col = col_positive.   "Green
+      WHEN 'REJECTED'.
+        gs_alv-row_color-col = col_negative.   "Red
+      WHEN 'PENDING'.
+        gs_alv-row_color-col = col_total.      "Yellow/Orange
+      WHEN OTHERS.
+        gs_alv-row_color-col = col_normal.
+    ENDCASE.
+
+    APPEND gs_alv TO gt_alv.
+  ENDLOOP.
+
+ENDFORM.
+
+*--------------------------------------------------------------------*
+* FORM: build_alv
+* Purpose: Build and display the ALV report
+*--------------------------------------------------------------------*
+FORM build_alv.
+
+  IF gt_alv IS INITIAL.
+    RETURN.
+  ENDIF.
+
+  "Create ALV instance
+  TRY.
+    cl_salv_table=>factory(
+      IMPORTING
+        r_salv_table = go_alv
+      CHANGING
+        t_table      = gt_alv ).
+  CATCH cx_salv_msg INTO DATA(lx_msg).
+    MESSAGE lx_msg->get_text( ) TYPE 'E'.
+    RETURN.
+  ENDTRY.
+
+  "--------------------------------------------------------------------
+  " Enable ALL standard ALV functions (Sort, Filter, Export, Print etc.)
+  "--------------------------------------------------------------------
+  go_functions = go_alv->get_functions( ).
+  go_functions->set_all( abap_true ).
+
+  "--------------------------------------------------------------------
+  " Configure Column Labels
+  "--------------------------------------------------------------------
+  go_columns = go_alv->get_columns( ).
+  go_columns->set_optimize( abap_true ).  "Auto-fit column widths
+
+  TRY.
+    "Leave ID
+    go_column ?= go_columns->get_column( 'LEAVE_ID' ).
+    go_column->set_long_text( 'Leave ID' ).
+    go_column->set_medium_text( 'Leave ID' ).
+
+    "Employee ID
+    go_column ?= go_columns->get_column( 'EMP_ID' ).
+    go_column->set_long_text( 'Employee ID' ).
+
+    "Employee Name
+    go_column ?= go_columns->get_column( 'EMP_NAME' ).
+    go_column->set_long_text( 'Employee Name' ).
+
+    "Department
+    go_column ?= go_columns->get_column( 'DEPARTMENT' ).
+    go_column->set_long_text( 'Department' ).
+
+    "Leave Type
+    go_column ?= go_columns->get_column( 'LEAVE_TYPE' ).
+    go_column->set_long_text( 'Leave Type' ).
+
+    "From Date
+    go_column ?= go_columns->get_column( 'FROM_DATE' ).
+    go_column->set_long_text( 'From Date' ).
+
+    "To Date
+    go_column ?= go_columns->get_column( 'TO_DATE' ).
+    go_column->set_long_text( 'To Date' ).
+
+    "Total Days
+    go_column ?= go_columns->get_column( 'TOTAL_DAYS' ).
+    go_column->set_long_text( 'Total Days' ).
+
+    "Status
+    go_column ?= go_columns->get_column( 'STATUS' ).
+    go_column->set_long_text( 'Leave Status' ).
+
+    "Remarks
+    go_column ?= go_columns->get_column( 'REMARKS' ).
+    go_column->set_long_text( 'Manager Remarks' ).
+
+    "Hide the internal color column
+    go_column ?= go_columns->get_column( 'ROW_COLOR' ).
+    go_column->set_visible( abap_false ).
+
+  CATCH cx_salv_not_found.
+    "Column not found - continue
+  ENDTRY.
+
+  "--------------------------------------------------------------------
+  " Apply Row Color Coding
+  "--------------------------------------------------------------------
+  go_columns->set_color_column( 'ROW_COLOR' ).
+
+  "--------------------------------------------------------------------
+  " Default Sort: By FROM_DATE descending
+  "--------------------------------------------------------------------
+  go_sorts = go_alv->get_sorts( ).
+  TRY.
+    go_sorts->add_sort(
+      columnname = 'FROM_DATE'
+      order      = if_salv_c_sort_order=>descending ).
+  CATCH cx_salv_not_found
+        cx_salv_existing
+        cx_salv_data_error.
+    "Ignore sort error
+  ENDTRY.
+
+  "--------------------------------------------------------------------
+  " Display Settings: Title and Zebra striping
+  "--------------------------------------------------------------------
+  go_display = go_alv->get_display_settings( ).
+  go_display->set_list_header( 'Employee Leave Management Report' ).
+  go_display->set_striped_pattern( abap_true ).
+
+  "--------------------------------------------------------------------
+  " Register Double-Click Event (for Approve/Reject action)
+  "--------------------------------------------------------------------
+  go_events = go_alv->get_event( ).
+  SET HANDLER lcl_event_handler=>on_double_click FOR go_events.
+
+  "--------------------------------------------------------------------
+  " Display the ALV
+  "--------------------------------------------------------------------
+  go_alv->display( ).
+
+ENDFORM.
+
+*--------------------------------------------------------------------*
+* CLASS: lcl_event_handler
+* Purpose: Handle ALV double-click to Approve/Reject leave
+*--------------------------------------------------------------------*
+CLASS lcl_event_handler DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS on_double_click
+      FOR EVENT double_click OF cl_salv_events_table
+      IMPORTING row column.
+ENDCLASS.
+
+CLASS lcl_event_handler IMPLEMENTATION.
+  METHOD on_double_click.
+    DATA ls_row TYPE ty_alv.
+
+    "Get the clicked row
+    READ TABLE gt_alv INTO ls_row INDEX row.
+    IF sy-subrc <> 0. RETURN. ENDIF.
+
+    "Only allow action on PENDING records
+    IF ls_row-status <> 'PENDING'.
+      MESSAGE |Leave ID { ls_row-leave_id } is already { ls_row-status }.| TYPE 'S' DISPLAY LIKE 'W'.
+      RETURN.
+    ENDIF.
+
+    "Popup: Ask user to Approve or Reject
+    DATA lv_answer TYPE c LENGTH 1.
+    CALL FUNCTION 'POPUP_TO_CONFIRM'
+      EXPORTING
+        titlebar              = 'Leave Action'
+        text_question         = |Do you want to APPROVE Leave ID { ls_row-leave_id } for { ls_row-emp_name }?|
+        text_button_1         = 'Approve'
+        text_button_2         = 'Reject'
+        default_button        = '1'
+        display_cancel_button = abap_true
+      IMPORTING
+        answer                = lv_answer.
+
+    DATA lv_remarks TYPE zleave-remarks.
+    DATA lv_status  TYPE zleave-status.
+
+    CASE lv_answer.
+      WHEN '1'.  "Approve
+        lv_status  = 'APPROVED'.
+        lv_remarks = 'Approved by Manager'.
+      WHEN '2'.  "Reject
+        lv_status  = 'REJECTED'.
+        lv_remarks = 'Rejected by Manager'.
+      WHEN OTHERS.
+        RETURN.  "Cancel
+    ENDCASE.
+
+    "Call handler to update DB
+    DATA(lv_msg) = zcl_leave_handler=>update_status(
+                     iv_leave_id = ls_row-leave_id
+                     iv_status   = lv_status
+                     iv_remarks  = lv_remarks ).
+
+    MESSAGE lv_msg TYPE 'S'.
+
+    "Refresh ALV display
+    PERFORM fetch_data.
+    go_alv->refresh( ).
+
+  ENDMETHOD.
+ENDCLASS.

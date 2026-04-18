@@ -1,0 +1,39 @@
+*&---------------------------------------------------------------------*
+*& ZLEAVE - Custom Database Table Definition
+*& Go to SE11 > Database Table > Create > Enter "ZLEAVE"
+*&---------------------------------------------------------------------*
+
+TABLE NAME   : ZLEAVE
+SHORT DESC   : Employee Leave Management Table
+DELIVERY CLS : A (Application Table)
+DATA BROWSER : Display/Maintenance Allowed
+
+---------------------------------------------------------
+FIELDS:
+---------------------------------------------------------
+Field Name    | Key | Data Element     | Type  | Length | Description
+---------------------------------------------------------------------------
+MANDT         | YES | MANDT            | CLNT  | 3      | Client
+LEAVE_ID      | YES | ZNUMC6           | NUMC  | 6      | Leave ID (Primary Key)
+EMP_ID        |     | ZCHAR8           | CHAR  | 8      | Employee ID
+EMP_NAME      |     | ZCHAR40          | CHAR  | 40     | Employee Name
+DEPARTMENT    |     | ZCHAR20          | CHAR  | 20     | Department
+LEAVE_TYPE    |     | ZCHAR10          | CHAR  | 10     | Leave Type (ANNUAL/SICK/CASUAL)
+FROM_DATE     |     | ZLEAVE_FDATE     | DATS  | 8      | Leave From Date
+TO_DATE       |     | ZLEAVE_TDATE     | DATS  | 8      | Leave To Date
+TOTAL_DAYS    |     | ZINT2            | INT2  | 5      | Total Leave Days
+STATUS        |     | ZCHAR10_STAT     | CHAR  | 10     | Status (PENDING/APPROVED/REJECTED)
+REMARKS       |     | ZCHAR60          | CHAR  | 60     | Manager Remarks
+
+---------------------------------------------------------
+TECHNICAL SETTINGS (after saving fields):
+---------------------------------------------------------
+Data Class   : APPL0
+Size Category: 0
+Buffering    : Buffering not allowed
+
+---------------------------------------------------------
+NOTE: Create Data Elements in SE11 before creating table,
+OR use existing standard data elements like:
+  - MANDT, CHAR8, CHAR40, NUMC6 etc.
+---------------------------------------------------------

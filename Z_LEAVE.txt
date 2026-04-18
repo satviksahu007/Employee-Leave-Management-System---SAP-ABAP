@@ -1,0 +1,75 @@
+*&---------------------------------------------------------------------*
+*& Program  : Z_LEAVE
+*& Description: Employee Leave Entry Program
+*& Create in SE38 (ABAP Editor)
+*&---------------------------------------------------------------------*
+
+REPORT z_leave.
+
+*--------------------------------------------------------------------*
+* SELECTION SCREEN - Leave Entry Form
+*--------------------------------------------------------------------*
+SELECTION-SCREEN BEGIN OF BLOCK b1 WITH FRAME TITLE TEXT-t01.
+  PARAMETERS:
+    p_empid   TYPE zleave-emp_id     OBLIGATORY,
+    p_name    TYPE zleave-emp_name   OBLIGATORY,
+    p_dept    TYPE zleave-department OBLIGATORY,
+    p_ltype   TYPE zleave-leave_type OBLIGATORY,
+    p_fdate   TYPE zleave-from_date  OBLIGATORY,
+    p_tdate   TYPE zleave-to_date    OBLIGATORY,
+    p_remark  TYPE zleave-remarks.
+SELECTION-SCREEN END OF BLOCK b1.
+
+*--------------------------------------------------------------------*
+* Selection screen texts (maintain in Text Elements of SE38)
+* TEXT-t01 = 'Employee Leave Entry Form'
+*--------------------------------------------------------------------*
+
+*--------------------------------------------------------------------*
+* AT SELECTION-SCREEN - Input Validations
+*--------------------------------------------------------------------*
+AT SELECTION-SCREEN.
+
+  "Validate Leave Type
+  IF p_ltype <> 'ANNUAL' AND
+     p_ltype <> 'SICK'   AND
+     p_ltype <> 'CASUAL'.
+    MESSAGE 'Leave Type must be ANNUAL, SICK, or CASUAL' TYPE 'E'.
+  ENDIF.
+
+  "Validate Date Range
+  IF p_fdate > p_tdate.
+    MESSAGE 'From Date cannot be greater than To Date!' TYPE 'E'.
+  ENDIF.
+
+  "Validate From Date is not in the past (optional business rule)
+  IF p_fdate < sy-datum.
+    MESSAGE 'Warning: Leave start date is in the past.' TYPE 'W'.
+  ENDIF.
+
+*--------------------------------------------------------------------*
+* START-OF-SELECTION - Insert Record
+*--------------------------------------------------------------------*
+START-OF-SELECTION.
+
+  DATA(lo_handler) = NEW zcl_leave_handler( ).
+
+  DATA ls_leave TYPE zcl_leave_handler=>ty_leave.
+  ls_leave-emp_id     = p_empid.
+  ls_leave-emp_name   = p_name.
+  ls_leave-department = p_dept.
+  ls_leave-leave_type = p_ltype.
+  ls_leave-from_date  = p_fdate.
+  ls_leave-to_date    = p_tdate.
+  ls_leave-remarks    = p_remark.
+
+  DATA(lv_msg) = zcl_leave_handler=>add_leave( ls_leave ).
+
+  "Show result message
+  IF lv_msg CS 'successfully'.
+    MESSAGE lv_msg TYPE 'S'.
+    WRITE: / lv_msg COLOR COL_POSITIVE.
+  ELSE.
+    MESSAGE lv_msg TYPE 'E'.
+    WRITE: / lv_msg COLOR COL_NEGATIVE.
+  ENDIF.
